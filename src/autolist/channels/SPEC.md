@@ -139,7 +139,7 @@ Gmail API calls. Pub/Sub ack. Label changes on the agent mailbox.
   - The service builds the Gmail client with `channels.email.api_timeout_s`, required (the library default is 60 s).
 - **Read-back after a send (live 22.11.2026):** the metadata read-back is tried four times. If it never answers, a mail sent in a known thread returns its thread with an unknown Message-ID (""), and a sent mail is never reported as failed. Only a new thread whose id is unknown raises `MetadataUnavailable`.
 
-## Amendment (2026-12-01, DEV, live YTS-1009 on 30.11): Gmail client per thread, stuck claims
+## Amendment (2026-12-01, DEV, live job on 30.11): Gmail client per thread, stuck claims
 - **One Gmail client per thread.** Every caller takes the client inside the thread that uses it. `GmailSender(..., per_thread=True)` takes a function and calls it on each send. httplib2 is not thread-safe: one client shared by parallel pushes gave mixed-up responses (`KeyError: 'threadId'`) and a segfault that killed the instance.
 - **Stuck claims** (`inbox.poll_accepted`, `channels.email.stale_claim_minutes`, required):
   - A claim still `seen` after that time never had its headers read, so nothing was queued. It is released and handled again, first.
