@@ -19,7 +19,11 @@ S = JobState
 
 @pytest.fixture(params=["memory", "firestore"])
 def store(request: pytest.FixtureRequest) -> Any:
-    return InMemoryJobStore() if request.param == "memory" else FirestoreJobStore(FakeFirestore())
+    return (
+        InMemoryJobStore()
+        if request.param == "memory"
+        else FirestoreJobStore(FakeFirestore(), keep_days=90)
+    )
 
 
 def _job(store: Any, index: int = 0) -> Any:
@@ -130,7 +134,19 @@ def test_publish_is_claimed_once(store: Any) -> None:
 def test_a_taken_number_is_skipped_by_an_overlapping_call() -> None:
     """Two calls that both read the same counter never get the same number."""
     db = FakeFirestore()
-    store = FirestoreJobStore(db)
+    store = FirestoreJobStore(db, keep_days=90)
     db.collection("job_numbers").document("1001").create({"taken": True})  # the other call
     assert store.next_number(1001) == 1002
     assert store.next_number(1001) == 1003
+
+
+def test_claims_carry_an_expiry_for_the_ttl_policy() -> None:
+    """DEV 01.12.2026: operational records are deleted by a Firestore TTL policy."""
+    db = FakeFirestore()
+    store = FirestoreJobStore(db, keep_days=90)
+    store.next_number(1001)
+    assert store.claim_publish("JOB-1001", T0)
+    claim = db.collection("publish_claims").document("JOB-1001").get().to_dict()
+    assert claim["expire_at"] == T0 + timedelta(days=90)
+    number = db.collection("job_numbers").document("1001").get().to_dict()
+    assert isinstance(number["expire_at"], datetime) and number["expire_at"].tzinfo is not None

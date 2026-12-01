@@ -210,7 +210,7 @@ def runtime() -> Runtime:  # pragma: no cover - live only
         labels=load_field_labels(),
         states=load_state_labels(),
         commands=load_commands(),
-        jobs=FirestoreJobStore(db),
+        jobs=FirestoreJobStore(db, keep_days=cfg.gcp.ops_record_days),
         gmail=gmail,
         mail=GmailSender(
             gmail, cfg.channels.email, extra_recipients=frozenset({developer}), per_thread=True
@@ -258,7 +258,7 @@ def build_app() -> Any:  # pragma: no cover - live only
             config=config(),
             gmail=gmail,
             state=ChannelStateStore(db, "email"),
-            processed=ProcessedMessages(db),
+            processed=ProcessedMessages(db, keep_days=config().gcp.ops_record_days),
             queue=_LazyQueue(),
             health=health,
             runtime=runtime,
