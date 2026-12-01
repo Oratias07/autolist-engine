@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+from typing import Any
 import email
 
 import pytest
@@ -173,3 +174,25 @@ def test_a_new_thread_whose_read_back_never_answers_raises(email_cfg: EmailChann
     gmail = FakeGmail({"send": {"id": "g-1"}, "get": [TimeoutError("t")] * 4})
     with pytest.raises(MetadataUnavailable):
         GmailSender(gmail, email_cfg, REPLIES, sleep=lambda _s: None).deliver(_msg())
+
+
+def test_per_thread_sender_takes_the_client_of_the_calling_thread(
+    email_cfg: EmailChannelConfig,
+) -> None:
+    """Live 30.11.2026: one client shared by threads (httplib2 is not thread-safe)."""
+    import threading
+
+    gmail = FakeGmail({"send": [{"id": "g-1"}, {"id": "g-2"}]})
+
+    taken_in: list[str] = []
+
+    def factory() -> Any:
+        taken_in.append(threading.current_thread().name)
+        return gmail
+
+    sender = GmailSender(factory, email_cfg, REPLIES, per_thread=True)
+    t = threading.Thread(target=lambda: sender.send(_msg()), name="job-step")
+    t.start()
+    t.join()
+    sender.send(_msg())
+    assert taken_in == ["job-step", threading.current_thread().name]

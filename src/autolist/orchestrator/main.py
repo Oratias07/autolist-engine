@@ -207,7 +207,9 @@ def runtime() -> Runtime:  # pragma: no cover - live only
         commands=load_commands(),
         jobs=FirestoreJobStore(db),
         gmail=gmail,
-        mail=GmailSender(gmail(), cfg.channels.email, extra_recipients=frozenset({developer})),
+        mail=GmailSender(
+            gmail, cfg.channels.email, extra_recipients=frozenset({developer}), per_thread=True
+        ),
         llm=AnthropicClient(cfg, get_secret(cfg, "anthropic_api_key"), ledger),
         images=GeminiImageGenerator(cfg, get_secret(cfg, "gemini_api_key"), ledger),
         istores=lambda: IStoresClient(cfg, istores_token, registry),
