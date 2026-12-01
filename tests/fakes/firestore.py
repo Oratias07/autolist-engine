@@ -47,6 +47,22 @@ class FakeCollection:
     def stream(self) -> list[FakeSnapshot]:
         return [FakeSnapshot(k, v) for k, v in sorted(self._store.items())]
 
+    def where(self, *, filter: Any) -> FakeQuery:
+        assert filter.op_string == "==", "the fake supports equality only"
+        return FakeQuery(self._store, filter.field_path, filter.value)
+
+
+class FakeQuery:
+    def __init__(self, store: dict[str, dict[str, Any]], field: str, value: Any) -> None:
+        self._store, self._field, self._value = store, field, value
+
+    def stream(self) -> list[FakeSnapshot]:
+        return [
+            FakeSnapshot(k, v)
+            for k, v in sorted(self._store.items())
+            if v.get(self._field) == self._value
+        ]
+
 
 class FakeFirestore:
     def __init__(self) -> None:

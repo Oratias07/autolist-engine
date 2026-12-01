@@ -70,6 +70,11 @@ async def run_task(rt: Runtime, payload: dict[str, Any]) -> dict[str, Any]:
 
 async def _run(rt: Runtime, payload: dict[str, Any]) -> dict[str, Any]:
     event = payload.get("event")
+    if event == "developer_alert":
+        alert_developer(
+            rt, "-", str(payload.get("kind", "alert")), "-", str(payload.get("detail", ""))
+        )
+        return {"alerted": True}
     if event == "email_received":
         msg = read(rt, str(payload["gmail_id"]))
         cap: int = rt.config.require("agent.max_agent_emails_per_thread")

@@ -53,6 +53,19 @@ class ProcessedMessages:
         """Forget a claim that was not finished, so a retry handles the message again."""
         self._col.document(message_id).delete()
 
+    def stale_claims(self, older_than: datetime, outcome: str) -> list[str]:
+        """Messages claimed before ``older_than`` that still have ``outcome``: the instance
+        that claimed them died before it finished (live 30.11.2026: a segfault left the
+        owner's reply claimed, and every later push skipped it)."""
+        from google.cloud.firestore_v1.base_query import FieldFilter
+
+        out = []
+        for snap in self._col.where(filter=FieldFilter("outcome", "==", outcome)).stream():
+            at = (snap.to_dict() or {}).get("at")
+            if isinstance(at, str) and datetime.fromisoformat(at) < older_than:
+                out.append(snap.id)
+        return out
+
     def set_outcome(self, message_id: str, outcome: str, **details: str) -> None:
         doc = self._col.document(message_id)
         snap = doc.get()

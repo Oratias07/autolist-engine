@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -93,7 +93,7 @@ def test_accepted_email_is_recorded_and_queued_once() -> None:
     )
     r = rig.client.post("/events/gmail", json=PUSH)
     assert r.status_code == 200
-    assert r.json() == {"accepted": 1}
+    assert r.json() == {"accepted": 1, "recovered": 0}
     assert rig.queue.tasks == [
         (
             "/tasks/job",
@@ -111,7 +111,7 @@ def test_accepted_email_is_recorded_and_queued_once() -> None:
     assert rig.state.history_id() == "101"
     # the same push delivered again: no second task, no second header fetch
     r2 = rig.client.post("/events/gmail", json=PUSH)
-    assert r2.json() == {"accepted": 0}
+    assert r2.json() == {"accepted": 0, "recovered": 0}
     assert len(rig.queue.tasks) == 1
     assert [c[0] for c in rig.gmail.calls].count("get") == 1
 
@@ -124,7 +124,7 @@ def test_unverified_sender_is_recorded_and_dropped() -> None:
         }
     )
     r = rig.client.post("/events/gmail", json=PUSH)
-    assert r.json() == {"accepted": 0}
+    assert r.json() == {"accepted": 0, "recovered": 0}
     assert rig.queue.tasks == []
     docs = rig.fs.data["processed_messages"]
     assert docs["m2"]["outcome"] == "rejected"
@@ -134,7 +134,7 @@ def test_unverified_sender_is_recorded_and_dropped() -> None:
 def test_push_without_cursor_does_nothing() -> None:
     rig = Rig({}, cursor=None)
     r = rig.client.post("/events/gmail", json=PUSH)
-    assert r.json() == {"accepted": 0}
+    assert r.json() == {"accepted": 0, "recovered": 0}
     assert rig.gmail.calls == []
 
 
@@ -145,7 +145,12 @@ def test_bad_push_body_is_refused() -> None:
 
 
 def test_renew_watch_moves_expiry_and_keeps_cursor() -> None:
-    rig = Rig({"watch": [{"historyId": "500", "expiration": "1800000000000"}]})
+    rig = Rig(
+        {
+            "watch": [{"historyId": "500", "expiration": "1800000000000"}],
+            "history.list": [_history([], "100")],
+        }
+    )
     r = rig.client.post("/cron/renew-watch")
     assert r.status_code == 200
     assert r.json()["watch_expires"].startswith("2027-01-15")
@@ -157,7 +162,13 @@ def test_renew_watch_moves_expiry_and_keeps_cursor() -> None:
 
 
 def test_renew_watch_sets_cursor_when_none() -> None:
-    rig = Rig({"watch": [{"historyId": "500", "expiration": "1800000000000"}]}, cursor=None)
+    rig = Rig(
+        {
+            "watch": [{"historyId": "500", "expiration": "1800000000000"}],
+            "history.list": [_history([], "500")],
+        },
+        cursor=None,
+    )
     rig.client.post("/cron/renew-watch")
     assert rig.state.history_id() == "500"
 
@@ -240,7 +251,7 @@ def test_an_automatic_reply_is_dropped_without_any_answer() -> None:
     bulk = _msg(owner, GOOD_AR)
     bulk["payload"]["headers"].append({"name": "Precedence", "value": "bulk"})
     rig = Rig({"history.list": [_history(["a1", "a2"], "103")], "get": [auto, bulk]})
-    assert rig.client.post("/events/gmail", json=PUSH).json() == {"accepted": 0}
+    assert rig.client.post("/events/gmail", json=PUSH).json() == {"accepted": 0, "recovered": 0}
     assert rig.queue.tasks == []
     docs = rig.fs.data["processed_messages"]
     assert docs["a1"]["outcome"] == docs["a2"]["outcome"] == "auto_reply"
@@ -259,7 +270,7 @@ def test_a_header_fetch_error_loses_no_email() -> None:
     assert client.post("/events/gmail", json=PUSH).status_code == 500
     assert "m1" not in rig.fs.data.get("processed_messages", {})
     assert rig.state.history_id() == "100"
-    assert rig.client.post("/events/gmail", json=PUSH).json() == {"accepted": 1}
+    assert rig.client.post("/events/gmail", json=PUSH).json() == {"accepted": 1, "recovered": 0}
     assert rig.state.history_id() == "101" and len(rig.queue.tasks) == 1
 
 
@@ -282,7 +293,7 @@ def test_a_queue_error_loses_no_email() -> None:
     assert "m1" not in rig.fs.data.get("processed_messages", {})
     assert rig.state.history_id() == "100"
     rig.queue.enqueue = real  # type: ignore[method-assign]
-    assert rig.client.post("/events/gmail", json=PUSH).json() == {"accepted": 1}
+    assert rig.client.post("/events/gmail", json=PUSH).json() == {"accepted": 1, "recovered": 0}
 
 
 def _token(email: str) -> dict[str, str]:
@@ -339,7 +350,7 @@ def test_the_gmail_client_is_taken_in_the_worker_thread() -> None:
 
     rig = Rig(
         {
-            "history.list": [_history([], "101")],
+            "history.list": [_history([], "101"), _history([], "101")],
             "watch": [{"historyId": "500", "expiration": "1800000000000"}],
         },
         cursor="100",
@@ -366,5 +377,68 @@ def test_the_gmail_client_is_taken_in_the_worker_thread() -> None:
     )
     assert client.post("/events/gmail", json={"message": {"data": ""}}).status_code == 200
     assert client.post("/cron/renew-watch").status_code == 200
-    assert len(taken_in) == 2
+    assert len(taken_in) == 3  # push, renew, and the renewal's backstop poll
     assert all(name.startswith("AnyIO worker thread") for name in taken_in), taken_in
+
+
+def _stuck(rig: Rig, mid: str, outcome: str, minutes_ago: int) -> None:
+    at = (NOW - timedelta(minutes=minutes_ago)).isoformat()
+    rig.fs.collection("processed_messages").document(mid).set({"at": at, "outcome": outcome})
+
+
+def test_a_stuck_claim_is_taken_up_again_and_the_developer_is_told() -> None:
+    """Live 30.11.2026: the instance died after the claim, and every later push skipped the
+    owner's reply. A claim older than stale_claim_minutes (10) is handled again."""
+    owner = parse_store_config(copy.deepcopy(VALID_STORE)).channels.email.allowed_senders[0]
+    rig = Rig(
+        {
+            "history.list": [_history([], "101")],
+            "get": [_msg(owner, GOOD_AR)],
+        },
+        cursor="100",
+    )
+    _stuck(rig, "m-stuck", "seen", minutes_ago=11)
+    r = rig.client.post("/events/gmail", json=PUSH)
+    assert r.json() == {"accepted": 1, "recovered": 1}
+    events = [payload for _, payload in rig.queue.tasks]
+    assert events[0]["event"] == "email_received" and events[0]["gmail_id"] == "m-stuck"
+    assert events[1] == {
+        "event": "developer_alert",
+        "kind": "stale_mail_recovered",
+        "detail": "m-stuck",
+    }
+
+
+def test_a_stuck_accepted_claim_is_reported_once_and_never_queued_again() -> None:
+    """It may have been queued just before the instance died: a second job would be worse."""
+    rig = Rig({"history.list": [_history([], "101"), _history([], "101")]}, cursor="100")
+    _stuck(rig, "m-maybe", "accepted", minutes_ago=30)
+    r = rig.client.post("/events/gmail", json=PUSH)
+    assert r.json() == {"accepted": 0, "recovered": 1}
+    assert [p["event"] for _, p in rig.queue.tasks] == ["developer_alert"]
+    assert "check by hand" in rig.queue.tasks[0][1]["detail"]
+    rig.client.post("/events/gmail", json=PUSH)
+    assert len(rig.queue.tasks) == 1  # reported once
+
+
+def test_a_recent_claim_is_left_to_the_request_that_holds_it() -> None:
+    rig = Rig({"history.list": [_history([], "101")]}, cursor="100")
+    _stuck(rig, "m-busy", "seen", minutes_ago=2)
+    r = rig.client.post("/events/gmail", json={"message": {"data": ""}})
+    assert r.json() == {"accepted": 0, "recovered": 0}
+    assert rig.queue.tasks == []
+
+
+def test_the_daily_renewal_also_takes_up_a_stuck_claim() -> None:
+    """A backstop for a day with no push at all."""
+    owner = parse_store_config(copy.deepcopy(VALID_STORE)).channels.email.allowed_senders[0]
+    rig = Rig(
+        {
+            "watch": [{"historyId": "500", "expiration": "1800000000000"}],
+            "history.list": [_history([], "100")],
+            "get": [_msg(owner, GOOD_AR)],
+        }
+    )
+    _stuck(rig, "m-stuck", "seen", minutes_ago=600)
+    r = rig.client.post("/cron/renew-watch")
+    assert r.json()["recovered"] == 1 and r.json()["accepted"] == 1

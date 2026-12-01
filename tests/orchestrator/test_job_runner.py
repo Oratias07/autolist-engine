@@ -383,3 +383,12 @@ async def test_a_thread_past_the_mail_cap_gets_no_more_answers() -> None:
     out = await run_task(rig.rt, {"event": "email_received", "gmail_id": "g9"})
     assert out == {"skipped": True, "reason": "thread_mail_cap"}
     assert [m.template for m in rig.mail.sent[before:]] == ["developer_alert"]
+
+
+async def test_a_developer_alert_task_mails_the_developer() -> None:
+    rig = Rig(extraction([item()]))
+    out = await run_task(
+        rig.rt, {"event": "developer_alert", "kind": "stale_mail_recovered", "detail": "m-1"}
+    )
+    assert out == {"alerted": True}
+    assert rig.mail.sent[-1].template == "developer_alert"

@@ -64,12 +64,15 @@ def create_app(deps: Deps) -> Starlette:
             envelope = None
         if not isinstance(envelope, dict) or "message" not in envelope:
             return JSONResponse({"error": "not a pub/sub push"}, status_code=400)
+        return JSONResponse(await poll_and_queue())
+
+    async def poll_and_queue() -> dict[str, Any]:
         # blocking Gmail and Firestore calls run off the event loop, so a long job step in
-        # another request never delays the push acknowledgement
-        # the Gmail client is made inside the worker thread: httplib2 is not thread-safe, and a
-        # client taken on the event loop was shared by parallel pushes (30.11.2026: mixed-up
-        # responses, KeyError 'threadId', then a segfault that killed the instance)
-        accepted, latest = await run_in_threadpool(
+        # another request never delays the push acknowledgement. The Gmail client is made
+        # inside the worker thread: httplib2 is not thread-safe, and a client taken on the
+        # event loop was shared by parallel pushes (30.11.2026: mixed-up responses, KeyError
+        # 'threadId', then a segfault that killed the instance)
+        accepted, latest, recovered = await run_in_threadpool(
             lambda: poll_accepted(deps.gmail(), email, deps.state, deps.processed, deps.now())
         )
         queued = 0
@@ -93,14 +96,26 @@ def create_app(deps: Deps) -> Starlette:
             raise
         if latest is not None:
             deps.state.set_history_id(latest)
-        return JSONResponse({"accepted": len(accepted)})
+        if recovered:
+            # the developer hears about every message that was stuck (DEV 01.12.2026)
+            deps.queue.enqueue(
+                JOB_TASK_PATH,
+                {
+                    "event": "developer_alert",
+                    "kind": "stale_mail_recovered",
+                    "detail": ", ".join(recovered),
+                },
+            )
+        return {"accepted": len(accepted), "recovered": len(recovered)}
 
     async def cron_renew_watch(_: Request) -> JSONResponse:
         topic = f"projects/{deps.config.gcp.project_id}/topics/{email.pubsub_topic}"
         expires_ms = await run_in_threadpool(lambda: renew_watch(deps.gmail(), topic, deps.state))
         expires = datetime.fromtimestamp(expires_ms / 1000, tz=UTC).isoformat()
         log.info("gmail watch renewed", extra={"expires": expires})
-        return JSONResponse({"watch_expires": expires})
+        # a daily poll as a backstop: a stuck message is taken up even on a day with no push
+        polled = await poll_and_queue()
+        return JSONResponse({"watch_expires": expires, **polled})
 
     async def task_job(request: Request) -> JSONResponse:
         try:

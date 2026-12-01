@@ -8,7 +8,7 @@ dropped without any reply.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from autolist.channels.email.gmail_watch import message_headers, new_message_ids, start_watch
@@ -49,18 +49,37 @@ def poll_accepted(
     state: ChannelStateStore,
     processed: ProcessedMessages,
     now: datetime,
-) -> tuple[list[AcceptedMessage], str | None]:
-    """The new accepted messages and the history id to move the cursor to.
+) -> tuple[list[AcceptedMessage], str | None, list[str]]:
+    """The new accepted messages, the history id to move the cursor to, and the stale claims
+    that were taken up again.
 
     The caller moves the cursor only after every accepted message is queued. On any error,
     every claim made here that is not finished is released, so the next push retries it
-    (security review 22.11.2026, L4: a timeout must never lose an owner email)."""
+    (security review 22.11.2026, L4: a timeout must never lose an owner email). A claim older
+    than ``stale_claim_minutes`` that never finished (its instance died, 30.11.2026) is
+    released and handled again here, first."""
+    cutoff = now - timedelta(minutes=config.stale_claim_minutes)
+    # "seen": the headers were never read, so nothing was queued: safe to handle again
+    retry = processed.stale_claims(cutoff, "seen")
+    for mid in retry:
+        processed.release(mid)
+        log.warning("stale claim taken up again", extra={"gmail_id": mid})
+    # "accepted": it may have been queued just before the instance died. Queuing it again
+    # could open a second job, so it is only reported, once (fail closed)
+    reported = []
+    for mid in processed.stale_claims(cutoff, "accepted"):
+        processed.set_outcome(mid, "stuck_reported")
+        reported.append(f"{mid} (accepted, not queued again: check by hand)")
+        log.error("stale accepted claim: not queued again", extra={"gmail_id": mid})
     cursor = state.history_id()
     if cursor is None:
         # no cursor yet: the watch was never started by this service, nothing can be listed
-        log.warning("gmail push ignored: no history cursor (run renew-watch first)")
-        return [], None
-    ids, latest = new_message_ids(service, cursor)
+        log.warning("gmail push: no history cursor (run renew-watch first)")
+        ids: list[str] = []
+        latest: str | None = None
+    else:
+        ids, latest = new_message_ids(service, cursor)
+    ids = retry + [i for i in ids if i not in retry]
     accepted: list[AcceptedMessage] = []
     current: str | None = None
     try:
@@ -86,7 +105,7 @@ def poll_accepted(
         for mid in [m for m in [current] if m] + [a.message_id for a in accepted]:
             processed.release(mid)
         raise
-    return accepted, latest
+    return accepted, latest, retry + reported
 
 
 def renew_watch(service: Any, topic_path: str, state: ChannelStateStore) -> int:

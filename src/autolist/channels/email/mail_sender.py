@@ -167,7 +167,8 @@ class GmailSender:
                 self._sleep(wait_s)
             try:
                 res: dict[str, Any] = (
-                    self._service().users()
+                    self._service()
+                    .users()
                     .messages()
                     .get(
                         userId="me",
@@ -188,14 +189,16 @@ class GmailSender:
             self._sleep(wait_s)
             try:
                 found = (
-                    self._service().users()
+                    self._service()
+                    .users()
                     .messages()
                     .list(userId="me", q=f"in:sent to:{to} newer_than:1d", maxResults=10)
                     .execute()
                 )
                 for m in found.get("messages", []) or []:
                     meta = (
-                        self._service().users()
+                        self._service()
+                        .users()
                         .messages()
                         .get(
                             userId="me",
