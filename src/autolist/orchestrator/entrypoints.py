@@ -66,8 +66,11 @@ def create_app(deps: Deps) -> Starlette:
             return JSONResponse({"error": "not a pub/sub push"}, status_code=400)
         # blocking Gmail and Firestore calls run off the event loop, so a long job step in
         # another request never delays the push acknowledgement
+        # the Gmail client is made inside the worker thread: httplib2 is not thread-safe, and a
+        # client taken on the event loop was shared by parallel pushes (30.11.2026: mixed-up
+        # responses, KeyError 'threadId', then a segfault that killed the instance)
         accepted, latest = await run_in_threadpool(
-            poll_accepted, deps.gmail(), email, deps.state, deps.processed, deps.now()
+            lambda: poll_accepted(deps.gmail(), email, deps.state, deps.processed, deps.now())
         )
         queued = 0
         try:
@@ -94,7 +97,7 @@ def create_app(deps: Deps) -> Starlette:
 
     async def cron_renew_watch(_: Request) -> JSONResponse:
         topic = f"projects/{deps.config.gcp.project_id}/topics/{email.pubsub_topic}"
-        expires_ms = renew_watch(deps.gmail(), topic, deps.state)
+        expires_ms = await run_in_threadpool(lambda: renew_watch(deps.gmail(), topic, deps.state))
         expires = datetime.fromtimestamp(expires_ms / 1000, tz=UTC).isoformat()
         log.info("gmail watch renewed", extra={"expires": expires})
         return JSONResponse({"watch_expires": expires})

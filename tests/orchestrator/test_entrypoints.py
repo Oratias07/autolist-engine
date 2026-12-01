@@ -330,3 +330,41 @@ def test_log_mode_records_the_caller_and_refuses_nothing(caplog: pytest.LogCaptu
         assert rig.client.get("/health", headers=_token("other@example.com")).status_code == 200
     rec = next(r for r in caplog.records if r.getMessage() == "caller")
     assert (rec.caller, rec.allowed) == ("other@example.com", False)  # type: ignore[attr-defined]
+
+
+def test_the_gmail_client_is_taken_in_the_worker_thread() -> None:
+    """30.11.2026: a client taken on the event loop was shared by parallel pushes (httplib2 is
+    not thread-safe): mixed-up responses, KeyError 'threadId', then a segfault."""
+    import threading
+
+    rig = Rig(
+        {
+            "history.list": [_history([], "101")],
+            "watch": [{"historyId": "500", "expiration": "1800000000000"}],
+        },
+        cursor="100",
+    )
+    taken_in: list[str] = []
+
+    def factory() -> Any:
+        taken_in.append(threading.current_thread().name)
+        return rig.gmail
+
+    client = TestClient(
+        create_app(
+            Deps(
+                config=parse_store_config(copy.deepcopy(VALID_STORE)),
+                gmail=factory,
+                state=rig.state,
+                processed=ProcessedMessages(rig.fs),
+                queue=rig.queue,
+                health=lambda: {"ok": True},
+                runtime=lambda: None,
+                now=lambda: NOW,
+            )
+        )
+    )
+    assert client.post("/events/gmail", json={"message": {"data": ""}}).status_code == 200
+    assert client.post("/cron/renew-watch").status_code == 200
+    assert len(taken_in) == 2
+    assert all(name.startswith("AnyIO worker thread") for name in taken_in), taken_in
