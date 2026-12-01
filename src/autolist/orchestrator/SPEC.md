@@ -174,7 +174,7 @@ Store-repo texts used: `agent/commands.yaml`, `agent/state_labels.yaml`, replies
 
 
 ## Approval in the owner's words (DEV 01.12.2026)
-DEV: the agent works for Yakir and leads him, without rigid rules. He always sees the final product before it is saved. He may approve all of a version he saw, or part of it.
+DEV: the agent works for the owner and leads him, without rigid rules. He always sees the final product before it is saved. He may approve all of a version he saw, or part of it.
 - **Hard limits kept:**
   - only what he saw is saved;
   - hidden and disabled;
