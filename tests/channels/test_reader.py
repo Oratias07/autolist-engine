@@ -1,5 +1,4 @@
 """channels.email.reader: full message -> ChannelMessage."""
-# ruff: noqa: RUF001  (Hebrew geresh in realistic Gmail quote lines)
 
 from __future__ import annotations
 

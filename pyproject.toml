@@ -52,7 +52,8 @@ extend-exclude = ["**/*.md"]  # SPEC code blocks are illustrative, not formatted
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+# tests quote the owner's Hebrew as written: the letter vav is not a Latin "l"
+"tests/**" = ["S101", "RUF001", "RUF002", "RUF003"]
 
 [tool.mypy]
 strict = true

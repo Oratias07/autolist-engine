@@ -425,6 +425,10 @@ class JobVersion(_Strict):
     lifestyle: bool = False  # a lifestyle image (image-3.jpg) is attached to this preview
     preview_gmail_id: str | None = None  # the sent preview; image 2 is read back from it (#36)
     preview_rfc_message_id: str | None  # Message-ID of the preview email, set once sent
+    # the job's facts when this preview was made (price, quantity, sale ...): approving this
+    # version by its number saves these, the ones the owner saw (DEV 01.12.2026). Empty on
+    # versions made before that: such a version is approved only while it is the latest
+    facts: list[JobFact] = Field(default_factory=list)
 
 
 class StoreCategory(_Strict):
@@ -455,11 +459,30 @@ class ListingText(_Strict):
 
 
 class ReplyIntent(StrEnum):
+    APPROVE = "approve"
+    CHOOSE_IMAGES = "choose_images"  # "להעלות רק את 2": a choice of seen images, no approval
     FACTS = "facts"
     WORDING_OR_IMAGE = "wording_or_image"
     STATUS = "status"
     OTHER = "other"
     UNCLEAR = "unclear"
+
+
+class ApprovalRequest(_Strict):
+    """An approval in the owner's own words (DEV 01.12.2026), after the quote check. It names
+    only what to keep from a version he saw; anything new goes through a preview first."""
+
+    version: int | None = Field(default=None, gt=0)  # "מאשר גרסה 2"; None: the latest
+    main_image: Literal[1, 2] | None = None  # "תמונה 2", "בלי 1"; None: as shown
+    lifestyle: Literal["keep", "drop"] | None = None  # None: as shown
+
+
+class ApprovedSelection(_Strict):
+    """What the owner approved: one version he saw, and which of its images to save."""
+
+    version: int = Field(gt=0)
+    image_choice: Literal[1, 2]
+    lifestyle: bool
 
 
 class ReplyClassification(_Strict):
@@ -471,6 +494,7 @@ class ReplyClassification(_Strict):
     also_wording_or_image: bool
     question: ModelQuestion  # Hebrew, from the model; empty when none
     lifestyle_requested: bool = False
+    approval: ApprovalRequest | None = None  # set with APPROVE, and CHOOSE_IMAGES (no version)
 
 
 class Job(_Strict):
@@ -494,6 +518,7 @@ class Job(_Strict):
     last_rfc_message_id: str | None = None  # the newest message of the thread, for In-Reply-To
     versions: list[JobVersion] = Field(default_factory=list)
     revision_count: int = Field(default=0, ge=0)
+    approved: ApprovedSelection | None = None  # set when the owner approves; publish saves it
     istores_product_id: int | None = None
     sent_messages: list[str] = Field(default_factory=list)  # gmail ids of agent emails
     created_at: datetime
@@ -505,6 +530,9 @@ class Job(_Strict):
         """The latest fact for ``key`` (a reply overrides the original email)."""
         found = [f for f in self.facts if f.key == key]
         return found[-1] if found else None
+
+    def version(self, number: int) -> JobVersion | None:
+        return next((v for v in self.versions if v.number == number), None)
 
 
 # ---------------------------------------------------------------- intake

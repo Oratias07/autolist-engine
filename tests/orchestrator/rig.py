@@ -186,8 +186,23 @@ def extraction(items: list[dict[str, Any]], **over: Any) -> dict[str, Any]:
     return base
 
 
+def approval(
+    quote: str = "",
+    version: Any = None,
+    main_image: int | None = None,
+    lifestyle: str | None = None,
+) -> dict[str, Any]:
+    v = q() if version is None else version
+    return {"quote": quote, "version": v, "main_image": main_image, "lifestyle": lifestyle}
+
+
 def classified(
-    intent: str, question: str = "", also: bool = False, lifestyle: bool = False, **facts: Any
+    intent: str,
+    question: str = "",
+    also: bool = False,
+    lifestyle: bool = False,
+    approve: dict[str, Any] | None = None,
+    **facts: Any,
 ) -> dict[str, Any]:
     base = {k: q() for k in ("name", "price", "sale_price", "quantity", "model", "barcode")}
     base["keywords"] = q()
@@ -198,6 +213,7 @@ def classified(
     base.update(facts)
     return {
         "intent": intent,
+        "approval": approve or approval(),
         "facts": base,
         "also_wording_or_image": also,
         "question": question,

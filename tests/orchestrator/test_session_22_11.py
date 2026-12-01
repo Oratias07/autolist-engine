@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001
 """The owner session of 22.11.2026, replayed end to end on the fixed behavior (DEV 22.11.2026).
 
 Two products in one email, photos by order, a sale on product 1, a lifestyle image on product
@@ -12,7 +11,7 @@ from typing import Any
 
 from autolist.core.models import JobState
 from autolist.orchestrator.job_runner import run_task
-from tests.orchestrator.rig import Rig, classified, email, extraction, item, q
+from tests.orchestrator.rig import Rig, approval, classified, email, extraction, item, q
 
 S = JobState
 TEXT = (
@@ -66,11 +65,18 @@ async def test_the_22_11_session_in_two_threads() -> None:
     paid = len(rig.images.requests)
     assert [r.role for r in rig.images.requests] == ["main", "main", "lifestyle"]
 
-    # "מאשר" with a change: nothing saved, and the answer stays in the product's thread
-    out = await _reply(rig, "T-2", f'מאשר, רק תשני את השם ל: "{NAME}"')
-    assert out["reply"] == "approve_with_text" and _job(rig, "T-2").state == S.AWAITING_APPROVAL
-    # two renames: each one is used exactly as written, without rewriting
-    for name in (NAME, NAME_2):
+    # "מאשר" with a change (DEV 01.12.2026): the change first, as a new version with a preview;
+    # nothing is saved before he sees it. The name is used exactly as written
+    out = await _reply(
+        rig,
+        "T-2",
+        f'מאשר, רק תשני את השם ל: "{NAME}"',
+        classified("approve", approve=approval("מאשר"), name=q(f'"{NAME}"', f'"{NAME}"')),
+    )
+    assert out["reply"] == "new_version" and _job(rig, "T-2").state == S.AWAITING_APPROVAL
+    assert _job(rig, "T-2").versions[-1].title == NAME
+    # a second rename, also used exactly as written
+    for name in (NAME_2,):
         out = await _reply(
             rig,
             "T-2",

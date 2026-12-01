@@ -142,6 +142,7 @@ def new_version(
             "lifestyle": preview.lifestyle,
             "preview_gmail_id": sent.gmail_id,
             "preview_rfc_message_id": sent.rfc_message_id,
+            "facts": job.facts,
         }
     )
     job = job.model_copy(

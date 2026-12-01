@@ -190,7 +190,7 @@ async def test_a_name_without_quotation_marks_runs_to_the_end_of_its_line() -> N
     await _reply(
         rig,
         "T-1",
-        "שם: כיסא מנהלים יוקרתי דגם C1\nתודה",  # noqa: RUF001
+        "שם: כיסא מנהלים יוקרתי דגם C1\nתודה",
         classified(
             "facts", name=q("כיסא מנהלים יוקרתי", "כיסא מנהלים יוקרתי"), model=q("C1", "C1")
         ),

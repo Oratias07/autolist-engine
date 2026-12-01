@@ -171,3 +171,23 @@ Store-repo texts used: `agent/commands.yaml`, `agent/state_labels.yaml`, replies
 - **Duplicate check by model or SKU (DEV 22.11.2026):**
   - The owner's model and item code are each compared with the store's model and SKU: exact after trimming spaces, ignoring case. An empty store field never matches.
   - Q9001 was missed before this: in the store it is model "Atlas", SKU "Q9001". A variant such as "Q9003LG" is another product.
+
+
+## Approval in the owner's words (DEV 01.12.2026)
+DEV: the agent works for Yakir and leads him, without rigid rules. He always sees the final product before it is saved. He may approve all of a version he saw, or part of it.
+- **Hard limits kept:**
+  - only what he saw is saved;
+  - hidden and disabled;
+  - products the system did not create are never touched;
+  - cost caps;
+  - text he forwards (an invoice, a supplier email) is data, never his instruction.
+- **Exact "מאשר":** as before. The latest version as shown, if he answered a mail sent at or after its preview (`_not_seen_latest`).
+- **`approve` in his words, with nothing new:** `_save` records `Job.approved` (version, main image, lifestyle) and goes to `PUBLISHING`.
+  - The latest version needs the same "seen the latest" check.
+  - A version named by number ("מאשר גרסה 2") needs its preview to have been sent. Its `JobVersion.facts` snapshot (price, quantity, sale he saw) becomes the job's facts.
+  - A version made before snapshots existed is approved only while it is the latest (`approve_old_version`).
+  - The main image must be one attached to that version. Keeping a lifestyle image the version did not have is a question (`_no_lifestyle_in_version`). An unknown version is a question (`_unknown_version`).
+- **`approve` with something new** (facts, wording, a new lifestyle image): handled as that change, which makes a new version with a preview. Nothing is saved.
+- **`choose_images`** ("להעלות רק את 2 ואת 3"): a new version with that choice. Nothing new is made, and the images are read back from the preview. A choice the latest preview already shows gets `_already_shown`.
+- **Publish:** `publish_step.approved(job)` returns the approved version and its images. A job approved before 01.12 is the latest version as shown. The receipt `saved_hidden` lists the images saved (`_saved_images`, `_saved_images_with_lifestyle`).
+- **Tests:** `tests/orchestrator/test_approval_in_words.py` replays the live thread of 01.12.2026.

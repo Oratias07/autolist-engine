@@ -13,6 +13,7 @@ from tests.orchestrator.rig import (
     EMAIL_TEXT,
     Rig,
     _MessagesById,
+    approval,
     classified,
     email,
     extraction,
@@ -93,11 +94,22 @@ async def test_approve_not_answering_a_preview_does_not_publish(in_reply_to: str
     assert _job(rig).state == S.AWAITING_APPROVAL
 
 
-@pytest.mark.parametrize("text", ["מאשר אבל המחיר 480", "לא מאשר"])
-async def test_approve_with_other_text_never_approves(text: str) -> None:
+async def test_approve_with_a_change_makes_a_version_first_and_saves_nothing() -> None:
+    """DEV 01.12.2026: he always sees the final product before it is saved."""
     rig = await _ready()
-    assert (await _reply(rig, text))["reply"] == "approve_with_text"
-    assert rig.mail.sent[-1].template == "approve_with_text"
+    rig.llm.classify = classified("approve", approve=approval("מאשר"), price=q("480", "480"))
+    out = await _reply(rig, "מאשר אבל המחיר 480")
+    assert out["reply"] == "new_version"
+    job = _job(rig)
+    assert job.state == S.AWAITING_APPROVAL and job.approved is None
+    assert job.fact("price").value == "480"  # type: ignore[union-attr]
+    assert rig.mail.sent[-1].template == "ready_for_approval"
+
+
+async def test_not_an_approval_is_a_question() -> None:
+    rig = await _ready()
+    rig.llm.classify = classified("unclear", question="האם לשמור את המוצר?")
+    assert (await _reply(rig, "לא מאשר"))["reply"] == "unclear"
     assert _job(rig).state == S.AWAITING_APPROVAL
 
 

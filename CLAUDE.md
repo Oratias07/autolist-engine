@@ -1,6 +1,6 @@
 # CLAUDE.md — autolist-engine
 
-You are implementing **autolist**, an email-driven agent that turns a store owner's email (one product, or a supplier invoice) into a researched, written and illustrated product draft. It publishes the draft to the store only after the owner explicitly approves that exact version.
+You are implementing **autolist**, an email-driven agent that turns a store owner's email (one product, or a supplier invoice) into a researched, written and illustrated product draft. It saves the draft to the store only after the owner approves a version he saw, or part of it (which of its images), in his own words; anything he has not seen yet goes through a preview first (DEV 01.12.2026).
 
 This repo is the **engine**. It contains no client data: no names, IDs, addresses or texts of any store. Each client has a separate **store repo** with the playbook, agent texts, docs and `store.yaml`. Its local path is in `AUTOLIST_STORE_DIR` (in development, a sibling checkout such as `../<store-repo>`).
 

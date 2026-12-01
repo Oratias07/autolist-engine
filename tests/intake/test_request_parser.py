@@ -162,7 +162,7 @@ def test_rejected_attachment_is_reported_and_not_sent() -> None:
 
 
 def test_item_code_and_details_with_exact_quotes() -> None:
-    text = TEXT + '\nמקט: 4242\nאורך 40 מ"מ, מיועדת לכל סוגי המשטחים'  # noqa: RUF001
+    text = TEXT + '\nמקט: 4242\nאורך 40 מ"מ, מיועדת לכל סוגי המשטחים'
     out = _out(
         [
             _item(

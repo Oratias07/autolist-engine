@@ -14,7 +14,18 @@ def _q(value: Any = None, quote: str | None = None) -> dict[str, Any]:
     return {"value": value, "quote": quote}
 
 
-def _out(intent: str = "facts", **facts: Any) -> dict[str, Any]:
+def _approval(
+    quote: str = "", version: Any = None, main_image: int | None = None, lifestyle: Any = None
+) -> dict[str, Any]:
+    return {
+        "quote": quote,
+        "version": version or _q(),
+        "main_image": main_image,
+        "lifestyle": lifestyle,
+    }
+
+
+def _out(intent: str = "facts", approval: Any = None, **facts: Any) -> dict[str, Any]:
     base = {k: _q() for k in ("name", "price", "sale_price", "quantity", "model", "barcode")}
     base["keywords"] = _q()
     base["item_code"] = _q()
@@ -24,6 +35,7 @@ def _out(intent: str = "facts", **facts: Any) -> dict[str, Any]:
     base.update(facts)
     return {
         "intent": intent,
+        "approval": approval or _approval(),
         "facts": base,
         "also_wording_or_image": False,
         "question": "",
@@ -92,7 +104,7 @@ def test_other_intents_pass_through() -> None:
 
 
 def test_details_from_an_answer_to_copied_questions() -> None:
-    text = 'מהן מידות המברשת? - אורך 40 מ"מ\nלאילו משטחים? - מיועדת לכל סוגי המשטחים'  # noqa: RUF001
+    text = 'מהן מידות המברשת? - אורך 40 מ"מ\nלאילו משטחים? - מיועדת לכל סוגי המשטחים'
     res, _ = _run(
         text,
         _out(
@@ -123,3 +135,34 @@ def test_sale_end_is_a_quoted_fact() -> None:
     )
     assert {f.key: f.value for f in res.facts} == {"sale_price": "399", "sale_end": "30.11"}
     assert not res.lifestyle_requested
+
+
+# ---------------------------------------------------------------- approval in his own words
+# (DEV 01.12.2026). The phrases are his, from the live thread of 01.12.2026.
+
+
+def test_approval_in_his_words_with_seen_images() -> None:
+    text = "מאשר תמונות 2 ו 3\nתמונה 1 לא להעלות\n\nמאשר"
+    out = _out("approve", _approval("מאשר תמונות 2 ו 3", main_image=2, lifestyle="keep"))
+    c = classify_reply(_msg(text), llm=FakeLLM(out), job_context="", job_id="j")  # type: ignore[arg-type]
+    assert c.intent == ReplyIntent.APPROVE
+    assert c.approval is not None
+    assert (c.approval.version, c.approval.main_image, c.approval.lifestyle) == (None, 2, "keep")
+
+
+def test_approval_of_a_named_version() -> None:
+    out = _out("approve", _approval("מאשר", version=_q(2, "גרסה 2")))
+    c = classify_reply(_msg("מאשר גרסה 2"), llm=FakeLLM(out), job_context="", job_id="j")  # type: ignore[arg-type]
+    assert c.approval is not None and c.approval.version == 2
+
+
+def test_approval_without_exact_words_is_unclear() -> None:
+    out = _out("approve", _approval("מאשר הכל"))
+    c = classify_reply(_msg("נראה טוב"), llm=FakeLLM(out), job_context="", job_id="j")  # type: ignore[arg-type]
+    assert c.intent == ReplyIntent.UNCLEAR and c.approval is None
+
+
+def test_a_version_number_the_reply_does_not_state_is_never_used() -> None:
+    out = _out("approve", _approval("מאשר", version=_q(3, "מאשר")))
+    c = classify_reply(_msg("מאשר"), llm=FakeLLM(out), job_context="", job_id="j")  # type: ignore[arg-type]
+    assert c.intent == ReplyIntent.UNCLEAR
