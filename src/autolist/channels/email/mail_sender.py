@@ -92,7 +92,10 @@ class MetadataUnavailable(RuntimeError):
 
 
 class GmailSender:
-    """``service`` is a Gmail API client (googleapiclient) authorised as the agent mailbox."""
+    """``service`` is a Gmail API client (googleapiclient) authorised as the agent mailbox, or
+    a function that returns the client of the calling thread. The service gives a function:
+    httplib2 is not thread-safe, and one sender is used by job steps and the watchdog in
+    different threads (live 30.11.2026)."""
 
     def __init__(
         self,
@@ -101,12 +104,18 @@ class GmailSender:
         templates_dir: Path | None = None,
         extra_recipients: frozenset[str] = frozenset(),
         sleep: Callable[[float], None] = time.sleep,
+        *,
+        per_thread: bool = False,
     ) -> None:
-        self._service = service
+        self._client = service
+        self._per_thread = per_thread
         self._config = config
         self._templates_dir = templates_dir
         self._extra = extra_recipients
         self._sleep = sleep
+
+    def _service(self) -> Any:
+        return self._client() if self._per_thread else self._client
 
     def deliver(self, msg: OutboundMessage) -> SentMessage:
         """Send, then read back the thread id and the Message-ID header (owner replies quote it)."""
@@ -136,7 +145,7 @@ class GmailSender:
         if msg.thread_id:
             body["threadId"] = msg.thread_id
         try:
-            sent = self._service.users().messages().send(userId="me", body=body).execute()
+            sent = self._service().users().messages().send(userId="me", body=body).execute()
             message_id = str(sent["id"])
         except (TimeoutError, OSError) as exc:
             # the reply timed out, but the mail may well be sent (JOB-1007, 22.11.2026). Never
@@ -158,7 +167,8 @@ class GmailSender:
                 self._sleep(wait_s)
             try:
                 res: dict[str, Any] = (
-                    self._service.users()
+                    self._service()
+                    .users()
                     .messages()
                     .get(
                         userId="me",
@@ -179,14 +189,16 @@ class GmailSender:
             self._sleep(wait_s)
             try:
                 found = (
-                    self._service.users()
+                    self._service()
+                    .users()
                     .messages()
                     .list(userId="me", q=f"in:sent to:{to} newer_than:1d", maxResults=10)
                     .execute()
                 )
                 for m in found.get("messages", []) or []:
                     meta = (
-                        self._service.users()
+                        self._service()
+                        .users()
                         .messages()
                         .get(
                             userId="me",

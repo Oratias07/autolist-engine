@@ -43,6 +43,7 @@ VALID_STORE: dict[str, Any] = {
             "require": {"dkim": "pass", "dmarc": "pass"},
             "pubsub_topic": "agent-push",
             "pubsub_subscription": "agent-pull",
+            "stale_claim_minutes": 10,
             "text_direction": "rtl",
             "language": "he",
         }

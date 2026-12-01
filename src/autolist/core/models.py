@@ -83,6 +83,9 @@ class EmailChannelConfig(_Strict):
     # Gmail API read timeout. The library default (60 s) cut a preview send with images
     # (live 22.11.2026, JOB-1007). None: the library default (live runs that send no images).
     api_timeout_s: int | None = Field(default=None, gt=0)
+    # a claimed message not finished after this long is taken up again: its instance died
+    # between claim and release (live 30.11.2026). Required: no default in code
+    stale_claim_minutes: int = Field(gt=0)
 
 
 class ChannelsConfig(_Strict):
