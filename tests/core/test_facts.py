@@ -10,4 +10,4 @@ def test_renamed_title_reads_the_owner_text() -> None:
     )
     assert renamed_title(name("x", "כיסא"), "השם ל״כיסא שחור״ בבקשה") == "כיסא שחור"
     assert renamed_title(name("x", "כיסא"), "השם ל“כיסא שחור”") == "כיסא שחור"
-    assert renamed_title(name("x", "כיסא"), "שם: כיסא שחור.\nתודה") == "כיסא שחור"  # noqa: RUF001
+    assert renamed_title(name("x", "כיסא"), "שם: כיסא שחור.\nתודה") == "כיסא שחור"

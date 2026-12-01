@@ -53,6 +53,16 @@ def _check(res: ReplyClassification, expect: dict[str, Any]) -> list[str]:
         problems.append(f"unexpected facts {extra}")
     if expect.get("question") and not res.question:
         problems.append("expected a question")
+    if "approval" in expect:  # classify_reply v5: version, main_image, lifestyle (null: not said)
+        a = res.approval
+        got_a = (
+            {"version": a.version, "main_image": a.main_image, "lifestyle": a.lifestyle}
+            if a
+            else None
+        )
+        want_a = {"version": None, "main_image": None, "lifestyle": None, **expect["approval"]}
+        if got_a != want_a:
+            problems.append(f"approval {got_a} != {want_a}")
     return problems
 
 

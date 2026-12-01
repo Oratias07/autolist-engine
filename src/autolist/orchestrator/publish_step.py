@@ -8,11 +8,12 @@ sent preview email. It goes to the private bucket only for the upload, and is de
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+from typing import Literal
 
 from autolist.channels.email.mail_sender import MAX_OUT_ATTACHMENT_BYTES
 from autolist.channels.email.own_attachment import fetch_own_attachment
 from autolist.core.facts import store_model
-from autolist.core.models import Job, JobState, ProductDraft
+from autolist.core.models import Job, JobState, JobVersion, ProductDraft
 from autolist.core.playbook import require
 from autolist.core.sale import sale_spec
 from autolist.core.state_machine import transition
@@ -37,9 +38,21 @@ def _store_model(job: Job) -> str:
     return model
 
 
+def approved(job: Job) -> tuple[JobVersion, Literal[1, 2], bool]:
+    """The version the owner approved and which of its images to save (DEV 01.12.2026).
+    A job approved before the selection existed: the latest version, as shown."""
+    if job.approved is None:
+        latest = job.versions[-1]
+        return latest, latest.image_choice, latest.lifestyle
+    version = job.version(job.approved.version)
+    if version is None:
+        raise RuntimeError(f"{job.job_id}: approved version {job.approved.version} is missing")
+    return version, job.approved.image_choice, job.approved.lifestyle
+
+
 def _image(rt: Runtime, job: Job) -> bytes:
-    version = job.versions[-1]
-    if version.image_choice == 2:
+    version, choice, _ = approved(job)
+    if choice == 2:
         if version.preview_gmail_id is None:
             raise RuntimeError(f"{job.job_id}: image 2 chosen but the preview id is missing")
         return fetch_own_attachment(
@@ -55,8 +68,8 @@ def _image(rt: Runtime, job: Job) -> bytes:
 
 def _lifestyle(rt: Runtime, job: Job) -> bytes | None:
     """The lifestyle image of the approved version, from its own preview email."""
-    version = job.versions[-1]
-    if not version.lifestyle:
+    version, _, keep = approved(job)
+    if not keep:
         return None
     if version.preview_gmail_id is None:
         raise RuntimeError(f"{job.job_id}: lifestyle attached but the preview id is missing")
@@ -70,7 +83,7 @@ def _lifestyle(rt: Runtime, job: Job) -> bytes | None:
 
 
 def draft_of(rt: Runtime, job: Job, image: bytes, lifestyle: bytes | None = None) -> ProductDraft:
-    version = job.versions[-1]
+    version, _, _ = approved(job)
     try:
         price = Decimal(_fact(job, "price"))
         quantity = int(_fact(job, "quantity"))
@@ -132,7 +145,8 @@ async def publish(rt: Runtime, job: Job) -> Job:
             {
                 "job_id": job.job_id,
                 "product_name": product_name(job),
-                "version": str(job.versions[-1].number),
+                "version": str(approved(job)[0].number),
+                "images_saved": _images_saved(rt, job),
                 "istores_product_id": str(product_id),
             },
             to=rt.owner,
@@ -141,3 +155,10 @@ async def publish(rt: Runtime, job: Job) -> Job:
         job,
     )
     return saved or job
+
+
+def _images_saved(rt: Runtime, job: Job) -> str:
+    """One line: which images were saved, so the owner sees exactly what was saved."""
+    _, choice, lifestyle = approved(job)
+    key = "_saved_images_with_lifestyle" if lifestyle else "_saved_images"
+    return rt.fragment(key, {"main_image": str(choice)})
