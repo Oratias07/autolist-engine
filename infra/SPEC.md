@@ -129,3 +129,8 @@ Designed to stay inside the Always Free quotas at the expected volume (tens of p
   - One immediate `renew-watch` run, so the mailbox is watched from that moment.
 
 - **Observed 15.11.2026 (first deploy, run 43708500564):** `/healthz` got Google's own 404 before reaching the service. Cloud Run reserves some paths that end in `z` (Cloud Run known issues: avoid every path ending in `z`). The health route is now `/health`. No other route ends in `z`.
+
+## Firestore TTL (DEV 01.12.2026)
+These collection groups have a TTL policy on `expire_at`: `processed_messages`, `job_numbers` and `publish_claims`. The developer enables it once:
+`gcloud firestore fields ttls update expire_at --collection-group=<name> --enable-ttl`.
+The service writes `expire_at` as the time written plus `gcp.ops_record_days`. Firestore deletes expired documents, usually within 24 hours of expiry. Records from before the policy have no `expire_at` and are kept. `jobs`, `job_threads`, `counters` and the cost ledger have no TTL.

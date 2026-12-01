@@ -8,7 +8,7 @@ the publish of a job (security review 22.11.2026, L3).
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 from google.api_core.exceptions import AlreadyExists, Conflict
@@ -81,7 +81,11 @@ class InMemoryJobStore:
 
 
 class FirestoreJobStore:
-    def __init__(self, client: Any) -> None:
+    """``keep_days``: job-number and publish claims carry ``expire_at`` for the TTL policy.
+    Jobs, the thread index and the counter are kept."""
+
+    def __init__(self, client: Any, *, keep_days: int) -> None:
+        self._keep = timedelta(days=keep_days)
         self._jobs = client.collection("jobs")
         self._threads = client.collection("job_threads")
         self._counter = client.collection("counters").document("jobs")
@@ -95,14 +99,16 @@ class FirestoreJobStore:
         last = (snap.to_dict() or {}).get("last") if snap.exists else None
         number = first if last is None else int(last) + 1
         for _ in range(MAX_NUMBER_TRIES):
-            if _create(self._numbers.document(str(number)), {"taken": True}):
+            taken = {"taken": True, "expire_at": datetime.now(UTC) + self._keep}
+            if _create(self._numbers.document(str(number)), taken):
                 self._counter.set({"last": number})
                 return number
             number += 1
         raise RuntimeError(f"no free job number after {MAX_NUMBER_TRIES} tries")
 
     def claim_publish(self, job_id: str, at: datetime) -> bool:
-        return _create(self._publish_claims.document(job_id), {"at": at.isoformat()})
+        claim = {"at": at.isoformat(), "expire_at": at + self._keep}
+        return _create(self._publish_claims.document(job_id), claim)
 
     def save(self, job: Job) -> None:
         self._jobs.document(job.job_id).set(job.model_dump(mode="json"))

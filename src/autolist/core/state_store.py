@@ -6,7 +6,7 @@ A second claim of the same id fails, and the duplicate is skipped.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from google.api_core.exceptions import AlreadyExists, Conflict
@@ -38,13 +38,20 @@ class ChannelStateStore:
 
 
 class ProcessedMessages:
-    def __init__(self, client: Any, collection: str = "processed_messages") -> None:
+    """``keep_days``: each record carries ``expire_at`` (a timestamp) for the TTL policy."""
+
+    def __init__(
+        self, client: Any, *, keep_days: int, collection: str = "processed_messages"
+    ) -> None:
         self._col = client.collection(collection)
+        self._keep = timedelta(days=keep_days)
 
     def claim(self, message_id: str, at: datetime, outcome: str) -> bool:
         """Record the message id. False means it was already claimed (a duplicate delivery)."""
         try:
-            self._col.document(message_id).create({"at": at.isoformat(), "outcome": outcome})
+            self._col.document(message_id).create(
+                {"at": at.isoformat(), "outcome": outcome, "expire_at": at + self._keep}
+            )
         except (AlreadyExists, Conflict):
             return False
         return True
