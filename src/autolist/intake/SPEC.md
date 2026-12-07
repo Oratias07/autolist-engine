@@ -83,7 +83,7 @@ Turn a spreadsheet attached by the owner (xls, xlsx, csv) into numbered rows of 
 
 ### Files
 - `xls_convert.py`: `to_xlsx(data: bytes) -> bytes`. LibreOffice headless converts xls to xlsx. It runs on a copy in a fresh temporary directory, with no network (empty proxy settings, no user profile reuse) and a time limit (`invoice.convert_timeout_s`). It runs after the attachment guard's size and count limits.
-- `invoice_parser.py`: `parse_invoice(data, filename, config: InvoiceConfig) -> InvoiceSheet`. xlsx through openpyxl, with formulas read as values. csv through the csv module. xls through `to_xlsx` first.
+- `invoice_parser.py`: `parse_invoice(data, filename, config: InvoiceConfig, to_xlsx) -> (InvoiceSheet, forbidden: frozenset[Decimal])`. xlsx through openpyxl, with formulas read as values. csv through the csv module. xls through `to_xlsx` first.
   - The header row is the first row, within `invoice.header_search_rows`, whose cells match the names in `invoice.columns` (case and surrounding spaces ignored). At least `model` and `description` must match.
   - A row counts only when it has a model and a description. A totals row has neither.
   - Rows with the same model and the same description (after whitespace is normalised) are merged into one row: the quantities are summed, the photos are joined, and `merged_rows` lists the sheet rows. The digest says they were merged (DEV 07.12.2026: two products with one model would be blocked by the duplicate check). Rows of one model with another description stay separate (D3).
@@ -92,7 +92,7 @@ Turn a spreadsheet attached by the owner (xls, xlsx, csv) into numbered rows of 
 - `invoice_images.py`: `images_by_row(xlsx: bytes, rows: list[int]) -> dict[int, list[bytes]]`. These are the embedded pictures anchored to each row (openpyxl drawing anchors). A picture anchored outside every row is dropped and counted. Every picture passes through the attachment guard's image checks (type, size, decode, downscale).
 
 ### Models (`core/models.py`, proposed)
-- `InvoiceConfig`: `columns: dict[Literal["model","description","quantity","unit","carton_size"], list[str]]`, `header_search_rows: int`, `max_rows: int`, `convert_timeout_s: int`. All are required; none has a default in code.
+- `InvoiceConfig`: `columns: dict[Literal["model","description","quantity","unit","carton_size"], list[str]]`, `cost_columns: list[str]` (the header names of the supplier's cost columns; their numbers are returned apart as `forbidden`, for the writer's fact check only), `header_search_rows: int`, `max_rows: int`, `convert_timeout_s: int`. All are required; none has a default in code.
 - `InvoiceRow`: `sheet_row: int` (the row number in the file), `merged_rows: list[int]` (empty when not merged), `model: str`, `description: str`, `quantity: Decimal | None`, `unit: str | None`, `carton_size: str | None`, `photos: list[ReferenceImage]`.
 - `InvoiceSheet`: `rows: list[InvoiceRow]`, `dropped_columns: int`, `pictures_without_row: int`.
 

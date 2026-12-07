@@ -187,6 +187,50 @@ class IntakeConfig(_Strict):
     max_attachment_bytes: int = Field(gt=0)
     max_image_pixels: int = Field(gt=0)  # refuses decompression bombs before decoding
     llm_image_max_edge_px: int = Field(gt=0)  # photos are downscaled before an LLM sees them
+    invoice: InvoiceConfig | None  # null: this store takes no spreadsheets (phase 3)
+
+
+InvoiceField = Literal["model", "description", "quantity", "unit", "carton_size"]
+
+
+class InvoiceColumns(_Strict):
+    """The whitelist: the header names of each kept field. null: the field is not read."""
+
+    model: list[str] = Field(min_length=1)
+    description: list[str] = Field(min_length=1)
+    quantity: list[str] | None
+    unit: list[str] | None
+    carton_size: list[str] | None
+
+
+class InvoiceConfig(_Strict):
+    """Supplier spreadsheets (phase 3, intake SPEC). Every column not named in ``columns`` is
+    dropped in the parser."""
+
+    columns: InvoiceColumns
+    # header names of the supplier's cost columns: their numbers may never appear in a text
+    cost_columns: list[str]
+    header_search_rows: int = Field(gt=0)
+    max_rows: int = Field(gt=0)
+    convert_timeout_s: int = Field(gt=0)
+
+
+class InvoiceRow(_Strict):
+    """One product row of a supplier spreadsheet: whitelisted cells only."""
+
+    sheet_row: int = Field(gt=0)  # 1-based row number in the file
+    merged_rows: list[int] = Field(default_factory=list)  # rows with the same model and text
+    model: str
+    description: str
+    quantity: Decimal | None
+    unit: str | None
+    carton_size: str | None
+    photos: list[ReferenceImage] = Field(default_factory=list)
+
+
+class InvoiceSheet(_Strict):
+    rows: list[InvoiceRow]
+    dropped_columns: int  # how many columns were dropped (never their names or values)
 
 
 class DeployConfig(_Strict):
