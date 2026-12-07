@@ -102,6 +102,19 @@ VALID_STORE: dict[str, Any] = {
         "max_attachment_bytes": 20000000,
         "max_image_pixels": 50000000,
         "llm_image_max_edge_px": 1568,
+        "invoice": {
+            "columns": {
+                "model": ["Item No."],
+                "description": ["Description"],
+                "quantity": ["Qty"],
+                "unit": None,
+                "carton_size": None,
+            },
+            "cost_columns": ["FOB Port"],
+            "header_search_rows": 30,
+            "max_rows": 30,
+            "convert_timeout_s": 60,
+        },
     },
     "deploy": {"stage": "dev"},
 }
