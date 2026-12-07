@@ -193,7 +193,7 @@ DEV: the agent works for the owner and leads him, without rigid rules. He always
 - **Publish:** `publish_step.approved(job)` returns the approved version and its images. A job approved before 01.12 is the latest version as shown. The receipt `saved_hidden` lists the images saved (`_saved_images`, `_saved_images_with_lifestyle`).
 - **Tests:** `tests/orchestrator/test_approval_in_words.py` replays the live thread of 01.12.2026.
 
-## Phase 3: invoice batch — status: proposed (P3-01, 07.12.2026, awaiting DEV)
+## Phase 3: invoice batch — status: approved (P3-01, DEV 07.12.2026)
 Plan: store `tasks/phase-3.md` (D1-D7, DEV 29-30.11.2026).
 - **Routing (`intake_step`).** A spreadsheet attachment → `batch_step.open_batch`. The text of the same email is the owner's changes, by row number, model or name.
 - **Model (`core/models.py`).** `Batch(batch_id, thread_id, source_gmail_id, sheet_rows_total, next_row, job_ids: list[str] in row order, versions: list[BatchVersion], state)` and `BatchVersion(number, job_versions: dict[job_id, int], digest_gmail_ids, sent_at)`. `Job.batch_id`. A job of a batch has no thread of its own: every mail goes to the batch thread.

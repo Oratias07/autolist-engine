@@ -75,8 +75,8 @@ None besides the LLM call (paid, through the ledger).
 
 **Live:** the P0-07 email samples plus new fast-track cases are re-run with v2 through the `live` workflow, within the phase-0 Anthropic budget. The cases are: two products with photos, a shared price that cannot be assigned, a photo with printed text, and an injection inside an image.
 
-## Phase 3: supplier invoices — status: proposed (P3-01, 07.12.2026, awaiting DEV)
-The plan was approved by DEV on 29-30.11.2026 (store `tasks/phase-3.md`, D1-D7). This section is the module contract. No code is written before it is approved.
+## Phase 3: supplier invoices — status: approved (P3-01, DEV 07.12.2026)
+The plan was approved by DEV on 29-30.11.2026 (store `tasks/phase-3.md`, D1-D7). This section is the module contract.
 
 ### Purpose
 Turn a spreadsheet attached by the owner (xls, xlsx, csv) into numbered rows of whitelisted cells and the photos of each row. Every other cell is dropped inside the parser.
@@ -86,12 +86,14 @@ Turn a spreadsheet attached by the owner (xls, xlsx, csv) into numbered rows of 
 - `invoice_parser.py`: `parse_invoice(data, filename, config: InvoiceConfig) -> InvoiceSheet`. xlsx through openpyxl, with formulas read as values. csv through the csv module. xls through `to_xlsx` first.
   - The header row is the first row, within `invoice.header_search_rows`, whose cells match the names in `invoice.columns` (case and surrounding spaces ignored). At least `model` and `description` must match.
   - A row counts only when it has a model and a description. A totals row has neither.
+  - Rows with the same model and the same description (after whitespace is normalised) are merged into one row: the quantities are summed, the photos are joined, and `merged_rows` lists the sheet rows. The digest says they were merged (DEV 07.12.2026: two products with one model would be blocked by the duplicate check). Rows of one model with another description stay separate (D3).
+  - Weights (gross and net) are not read: in an invoice they are totals for a row, not per unit (DEV 07.12.2026). Carton size is kept as text, as written.
   - A cell is kept only if its column is in the whitelist. FOB, Amount, totals, bank, addresses, phones and VAT never enter `InvoiceSheet`. Their names are not logged either; the parser logs only the count of dropped columns.
 - `invoice_images.py`: `images_by_row(xlsx: bytes, rows: list[int]) -> dict[int, list[bytes]]`. These are the embedded pictures anchored to each row (openpyxl drawing anchors). A picture anchored outside every row is dropped and counted. Every picture passes through the attachment guard's image checks (type, size, decode, downscale).
 
 ### Models (`core/models.py`, proposed)
 - `InvoiceConfig`: `columns: dict[Literal["model","description","quantity","unit","carton_size"], list[str]]`, `header_search_rows: int`, `max_rows: int`, `convert_timeout_s: int`. All are required; none has a default in code.
-- `InvoiceRow`: `sheet_row: int` (the row number in the file), `model: str`, `description: str`, `quantity: Decimal | None`, `unit: str | None`, `carton_size: str | None`, `photos: list[ReferenceImage]`.
+- `InvoiceRow`: `sheet_row: int` (the row number in the file), `merged_rows: list[int]` (empty when not merged), `model: str`, `description: str`, `quantity: Decimal | None`, `unit: str | None`, `carton_size: str | None`, `photos: list[ReferenceImage]`.
 - `InvoiceSheet`: `rows: list[InvoiceRow]`, `dropped_columns: int`, `pictures_without_row: int`.
 
 ### Errors
@@ -102,7 +104,7 @@ Sale prices: they come only from the owner (D7). The orchestrator owns the batch
 
 ### Acceptance criteria (synthetic files only, generic values)
 1. An xlsx with whitelisted and other columns gives `InvoiceSheet` objects in which no value of a non-whitelisted column appears anywhere. The test searches the whole model dump for each dropped value.
-2. A totals row and empty rows are not rows. A row of the same model with another description is its own row.
+2. A totals row and empty rows are not rows. A row of the same model with another description is its own row. Two rows with the same model and description are one row, with the quantities summed and `merged_rows` set.
 3. The header is found below a supplier block of N rows. A file without a header → `InvoiceUnreadable`.
 4. xls → `to_xlsx` → the same rows. The conversion has a time limit and no network (a test with a fake converter; one live run on the real file in the store repo).
 5. The pictures of row k are returned for row k. A picture outside the rows is counted, not attached.

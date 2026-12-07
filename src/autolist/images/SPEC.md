@@ -130,7 +130,7 @@ The API key is read with `core.config.get_secret(cfg, "gemini_api_key")` and sen
 - The ledger now adds them at `images.prices.<model>.text_output_usd_per_mtok`. Without per-modality detail, the whole candidate count is charged at that rate and recorded as estimated (an upper bound).
 - A model without that price is refused before any call (`ConfigMissing`).
 
-## Phase 3: invoice photo classification — status: proposed (P3-01, 07.12.2026, awaiting DEV)
+## Phase 3: invoice photo classification — status: approved (P3-01, DEV 07.12.2026)
 - `classifier.py`: `classify_photos(photos, llm) -> list[Literal["product","material","spec","other"]]`. One vision call per invoice (prompt `classify_invoice_photos`, strict JSON, no tools), going through the cost ledger.
   - Only "product" photos become reference photos.
   - "spec" photos (a drawing with measurements) are a source of facts for row reading.

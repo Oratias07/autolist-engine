@@ -60,8 +60,8 @@ TBD.
 Taken from the phase file in the store repo, then refined here.
 - **Prices shown as money (DEV 22.11.2026, stage A):** `shekels`: 7.90, 1,190, 1,190.50. A value that is not a number is shown as written. This is used for the price and the sale price in the preview.
 
-## Phase 3: batch digest — status: proposed (P3-01, 07.12.2026, awaiting DEV)
-- `digest.py`: `render_digest(batch_version, items) -> DigestMessage`. There is one section per row, in row order. Each section shows the row number, name, model, price (or "מחיר: חסר"), quantity, with "לא כתבת כמות, נלקח מהחשבונית" when the owner gave none (D7), packaging as shown in the invoice, a short description and one image.
+## Phase 3: batch digest — status: approved (P3-01, DEV 07.12.2026)
+- `digest.py`: `render_digest(batch_version, items) -> DigestMessage`. There is one section per row, in row order. Each section shows the row number, name, model, price (or "מחיר: חסר"), quantity, with "לא כתבת כמות, נלקח מהחשבונית" when the owner gave none (D7), packaging as shown in the invoice, "אוחד משורות 20, 21" for merged rows, a short description and one image.
   - The images are attached and named by row (`row-3.jpg`), downscaled so that the email stays under `channels.email.max_message_bytes`.
   - The template is `batch_ready_for_approval`, and each section is the fragment `_digest_item`. The header shows the batch version `vN`. With more rows left, it shows "נותרו עוד N שורות. להמשיך?"
 - Acceptance: the sections keep row order; a missing price is shown as missing; the image names match the rows; a size over the limit downsizes further, and if it still does not fit, the images are split across two emails of the same version (never dropped silently).
