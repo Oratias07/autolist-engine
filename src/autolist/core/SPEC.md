@@ -191,6 +191,7 @@ These record how the approved behavior was implemented. No behavior was added.
   - the thread index `job_threads`, and the counter `counters/jobs` (starts at `agent.first_job_number`);
   - a job number is taken by creating `job_numbers/<n>`. A taken number is skipped, so two overlapping calls never share one (L3);
   - `claim_publish(job_id, at)` creates `publish_claims/<job_id>`. It returns True only once per job (L3);
+  - job-number and publish claims, and `processed_messages`, carry `expire_at`, set to the time written plus `gcp.ops_record_days` (required). A Firestore TTL policy on that field deletes them (DEV 01.12.2026). Jobs, the thread index, the counter and the cost ledger are kept;
   - `new_job()`.
 
 **Acceptance:**

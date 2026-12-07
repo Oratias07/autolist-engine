@@ -27,6 +27,7 @@ VALID_STORE: dict[str, Any] = {
         "invoker_service_account": "invoke@example.iam.gserviceaccount.com",
         "health_callers": ["deploy@example.iam.gserviceaccount.com"],
         "caller_check": "log",
+        "ops_record_days": 90,
     },
     "secrets": {
         "istores_token": "istores-token",

@@ -56,6 +56,10 @@ class GcpConfig(_Strict):
     # the caller or also refuses others (security review 22.11.2026, H1)
     health_callers: list[str]
     caller_check: Literal["log", "enforce"]
+    # operational records (processed messages, job-number and publish claims) carry
+    # `expire_at` = written + this many days; a Firestore TTL policy deletes them after that
+    # (DEV 01.12.2026). Jobs and the cost ledger are kept.
+    ops_record_days: int = Field(gt=0)
 
 
 class SecretsConfig(_Strict):
