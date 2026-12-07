@@ -192,3 +192,26 @@ DEV: the agent works for the owner and leads him, without rigid rules. He always
 - **`choose_images`** ("להעלות רק את 2 ואת 3"): a new version with that choice. Nothing new is made, and the images are read back from the preview. A choice the latest preview already shows gets `_already_shown`.
 - **Publish:** `publish_step.approved(job)` returns the approved version and its images. A job approved before 01.12 is the latest version as shown. The receipt `saved_hidden` lists the images saved (`_saved_images`, `_saved_images_with_lifestyle`).
 - **Tests:** `tests/orchestrator/test_approval_in_words.py` replays the live thread of 01.12.2026.
+
+## Phase 3: invoice batch — status: approved (P3-01, DEV 07.12.2026)
+Plan: store `tasks/phase-3.md` (D1-D7, DEV 29-30.11.2026).
+- **Routing (`intake_step`).** A spreadsheet attachment → `batch_step.open_batch`. The text of the same email is the owner's changes, by row number, model or name.
+- **Model (`core/models.py`).** `Batch(batch_id, thread_id, source_gmail_id, sheet_rows_total, next_row, job_ids: list[str] in row order, versions: list[BatchVersion], state)` and `BatchVersion(number, job_versions: dict[job_id, int], digest_gmail_ids, sent_at)`. `Job.batch_id`. A job of a batch has no thread of its own: every mail goes to the batch thread.
+- **Open.** Parse, then take rows `next_row .. next_row + max_rows`. Then one row-reading call (`extract_invoice_rows`, Haiku, strict JSON, quotes from invoice cells or from the owner's text; the price only from the owner's text). Then one job per row.
+  - Before any paid call, the estimate (rows × the per-product estimate in `costs.estimates`) is checked against `costs.per_batch_cap`. Over the cap → one email with the estimate. Nothing is made.
+- **Generate.** Each job is generated as on the fast track (text, main image; a lifestyle image only on request). When all jobs of the batch are ready, one digest goes out. A job that fails is listed in the digest as "לא הוכן: <reason>". It never blocks the others.
+- **Answer (`batch_reply_step`, prompt `classify_batch_reply`).** The answer covers all rows, some rows (row, model or name), changes per row, cancel per row, no approval, or continuing past the rows already made.
+  - **Rows approved, nothing new** → `reply_approval.save` per job, with that job's version pinned in the latest batch version. A row without a price is not saved; the receipt says why.
+  - **Rows with changes** → new versions of those jobs only, then a new batch version with the other rows pinned as they were. Approvals in the same message apply only to unchanged rows he saw.
+  - **An older digest is never approved by default.** "מאשר גרסה N" approves batch version N.
+- **Receipt.** One email lists every row with its result (saved hidden with the product id / not saved, and why / cancelled).
+- **Continue.** "המשך" (or yes to the question) opens the next rows as a new batch version in the same thread, again with the cap check.
+- **Security.** The whitelist is applied in the parser. The writer's fact check refuses a number equal to a dropped value; the parser passes their values only to the checker, in memory, never to a model, log or email. The batch digest and receipt go to the owner only.
+- **Acceptance (synthetic invoice, generic values).**
+  1. 12 rows, max 10 → 10 jobs, a digest with 10 sections and "נותרו עוד 2"; "המשך" → 2 more.
+  2. "מאשר הכל" with two rows without a price → 8 saved, 2 "לא נשמר: חסר מחיר".
+  3. "3: מחיר 450, מאשר 1,2" → rows 1 and 2 saved; row 3 gets a new version and batch v2.
+  4. "בטל 4" → row 4 cancelled; the others unchanged.
+  5. A cost estimate over the cap → nothing generated.
+  6. No value of a dropped column appears in any email, log record or prompt (a search over the whole fake run).
+  7. One row failing does not block the digest.
